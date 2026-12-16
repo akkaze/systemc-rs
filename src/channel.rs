@@ -289,6 +289,16 @@ pub struct Fifo<T: ChannelValue> {
     marker: PhantomData<T>,
 }
 
+/// 克隆只复制句柄，底层仍是同一个 SystemC FIFO。
+impl<T: ChannelValue> Clone for Fifo<T> {
+    fn clone(&self) -> Fifo<T> {
+        Fifo {
+            ptr: self.ptr,
+            marker: PhantomData,
+        }
+    }
+}
+
 impl<T: ChannelValue> Fifo<T> {
     /// `size` 为容量；传负数表示无界 FIFO。
     pub fn new(name: &str, size: i32) -> Fifo<T> {

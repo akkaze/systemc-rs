@@ -49,8 +49,6 @@ dependencies = [
 [[package]]
 name = "systemc-sys"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e99c05793b3f01574df2428b5ee7e8308a22780912d7aa956449995c680f73d"
 dependencies = [
  "cc",
  "cmake",
