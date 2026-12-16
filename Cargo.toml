@@ -1,0 +1,13 @@
+[package]
+name = "systemc-rs"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "安全的 SystemC 高层封装：模块、信号、时钟、事件、VCD 追踪、TLM-2.0 与仿真控制"
+repository = "https://github.com/akkaze/systemc-rs"
+keywords = ["systemc", "simulation", "eda", "hardware"]
+categories = ["simulation", "hardware-support"]
+
+[dependencies]
+systemc-sys = "0.3.0"
