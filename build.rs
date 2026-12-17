@@ -10,6 +10,7 @@ use std::env;
 fn main() {
     println!("cargo:rerun-if-changed=examples/interop/cpp_model.cpp");
     println!("cargo:rerun-if-env-changed=DEP_SYSTEMC_INCLUDE");
+    println!("cargo:rerun-if-env-changed=DEP_SYSTEMC_SHIM_INCLUDE");
 
     if env::var_os("CARGO_FEATURE_INTEROP_EXAMPLE").is_none() {
         return;
@@ -19,6 +20,10 @@ fn main() {
     let include = env::var("DEP_SYSTEMC_INCLUDE").expect(
         "systemc-rs: 启用 interop-example 需要配套的 systemc-sys 提供 \
          DEP_SYSTEMC_INCLUDE（请使用支持互操作元数据的版本）",
+    );
+    let shim_include = env::var("DEP_SYSTEMC_SHIM_INCLUDE").expect(
+        "systemc-rs: 启用 interop-example 需要配套的 systemc-sys 提供 \
+         DEP_SYSTEMC_SHIM_INCLUDE（请使用支持原生 TLM 扩展适配的版本）",
     );
 
     cc::Build::new()
@@ -30,6 +35,7 @@ fn main() {
         // C++17 会触发 API 版本检查，而两者 ABI 实际兼容。
         .define("SC_DISABLE_API_VERSION_CHECK", None)
         .include(include)
+        .include(shim_include)
         .file("examples/interop/cpp_model.cpp")
         .compile("systemc_rs_interop_example");
 }

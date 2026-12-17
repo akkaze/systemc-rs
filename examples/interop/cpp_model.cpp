@@ -13,6 +13,8 @@
 #include <systemc>
 #include <tlm>
 
+#include "systemc_tlm_extension.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -20,6 +22,28 @@
 namespace {
 
 constexpr unsigned kMemorySize = 4096;
+
+// Rust 扩展值的 C 布局镜像。key 由测试双方显式约定，不能从 C++ 类型推导。
+struct example_rust_extension {
+  uint32_t domain;
+};
+
+// 真正的原生扩展：T::ID、clone() 和 copy_from() 都由 C++ 类型系统管理。
+class example_native_extension
+    : public tlm::tlm_extension<example_native_extension> {
+ public:
+  explicit example_native_extension(uint32_t value) : domain(value) {}
+
+  tlm::tlm_extension_base* clone() const override {
+    return new example_native_extension(domain);
+  }
+
+  void copy_from(const tlm_extension_base& base) override {
+    domain = static_cast<const example_native_extension&>(base).domain;
+  }
+
+  uint32_t domain;
+};
 
 class example_target : public sc_core::sc_module,
                        public tlm::tlm_fw_transport_if<> {
@@ -217,6 +241,52 @@ void* sysc_example_initiator_new(const char* name) {
 
 int sysc_example_initiator_failures(const void* model) {
   return static_cast<const example_initiator*>(model)->failures();
+}
+
+// 以下适配函数专门验证 TLM 扩展 ABI，不参与示例仿真。
+int sysc_example_rust_extension_domain(const sysc_tlm_payload* payload,
+                                       uint32_t key) {
+  const auto* extension = static_cast<const example_rust_extension*>(
+      sysc_tlm_payload_extension_get(payload, key));
+  return extension == nullptr ? -1 : static_cast<int>(extension->domain);
+}
+
+int sysc_example_native_extension_assign(sysc_tlm_payload* payload,
+                                         uint32_t domain) {
+  if (payload == nullptr) {
+    return 0;
+  }
+  auto* extension =
+      sysc_shim::get_native_extension<example_native_extension>(payload);
+  if (extension != nullptr) {
+    extension->domain = domain;
+    return 1;
+  }
+  sysc_shim::set_native_extension(payload,
+                                  new example_native_extension(domain));
+  return 1;
+}
+
+int sysc_example_native_extension_domain(const sysc_tlm_payload* payload) {
+  const auto* extension =
+      sysc_shim::get_native_extension<example_native_extension>(payload);
+  return extension == nullptr ? -1 : static_cast<int>(extension->domain);
+}
+
+sysc_tlm_payload* sysc_example_payload_deep_copy_new(
+    const sysc_tlm_payload* source) {
+  if (source == nullptr) {
+    return nullptr;
+  }
+  auto* copy = new tlm::tlm_generic_payload();
+  copy->deep_copy_from(*sysc_shim::as_generic_payload(source));
+  return reinterpret_cast<sysc_tlm_payload*>(copy);
+}
+
+void sysc_example_payload_deep_copy_from(
+    sysc_tlm_payload* destination, const sysc_tlm_payload* source) {
+  sysc_shim::as_generic_payload(destination)
+      ->deep_copy_from(*sysc_shim::as_generic_payload(source));
 }
 
 }  // extern "C"

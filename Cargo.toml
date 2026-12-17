@@ -27,3 +27,7 @@ required-features = ["interop-example"]
 [[test]]
 name = "interop"
 required-features = ["interop-example"]
+
+[[test]]
+name = "tlm_extension"
+required-features = ["interop-example"]

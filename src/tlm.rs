@@ -4,6 +4,14 @@
 //! `tlm_initiator_socket`，通过 [`TlmInitiator::bind`] 绑定。所有回调都必须在
 //! 第一次推进仿真之前注册。
 
+mod custom;
+mod extension;
+
+pub use custom::{
+    CustomPhase, CustomProtocol, CustomTlmInitiator, CustomTlmTarget, CustomTransaction,
+    CustomTransactionRef,
+};
+
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -272,6 +280,26 @@ impl<'a> TransactionRef<'a> {
     pub fn set_dmi_allowed(&self, allowed: bool) {
         unsafe { ffi::sysc_tlm_payload_set_dmi_allowed(self.ptr.as_ptr(), i32::from(allowed)) };
     }
+
+    /// 读取按 Rust 类型区分的自定义扩展。
+    pub fn extension<T: 'static>(&self) -> Option<&T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取自定义扩展。
+    pub fn extension_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_mut() }
+    }
+
+    /// 设置扩展；旧值由负载释放，GP 深拷贝时通过 `Clone` 复制新值。
+    pub fn set_extension<T: Clone + 'static>(&mut self, value: T) {
+        extension::set(self.ptr.as_ptr(), value);
+    }
+
+    /// 移除并释放指定类型的扩展，返回扩展是否存在。
+    pub fn remove_extension<T: 'static>(&mut self) -> bool {
+        extension::remove::<T>(self.ptr.as_ptr())
+    }
 }
 
 /// 由发起端拥有并交给 TLM 传输使用的负载。
@@ -365,6 +393,26 @@ impl Transaction {
 
     pub fn set_dmi_allowed(&mut self, allowed: bool) {
         unsafe { ffi::sysc_tlm_payload_set_dmi_allowed(self.ptr.as_ptr(), i32::from(allowed)) };
+    }
+
+    /// 读取按 Rust 类型区分的自定义扩展。
+    pub fn extension<T: 'static>(&self) -> Option<&T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取自定义扩展。
+    pub fn extension_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_mut() }
+    }
+
+    /// 设置扩展；旧值由负载释放，GP 深拷贝时通过 `Clone` 复制新值。
+    pub fn set_extension<T: Clone + 'static>(&mut self, value: T) {
+        extension::set(self.ptr.as_ptr(), value);
+    }
+
+    /// 移除并释放指定类型的扩展，返回扩展是否存在。
+    pub fn remove_extension<T: 'static>(&mut self) -> bool {
+        extension::remove::<T>(self.ptr.as_ptr())
     }
 
     /// 借出负载视图（生命周期受 `&mut self` 约束）。
