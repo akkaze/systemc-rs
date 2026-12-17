@@ -13,6 +13,7 @@ use std::slice;
 
 use systemc_sys as ffi;
 
+use crate::interop::BindStatus;
 use crate::time::Time;
 use crate::util::{cstring, non_null};
 
@@ -443,6 +444,16 @@ impl TlmTarget {
             .into_owned()
     }
 
+    /// 让 C++ 模块的发起端套接字绑定到本目标端，`path` 形如 `"cpp_cpu.initiator"`。
+    ///
+    /// 绑定后 C++ 侧发起的 `b_transport` / `nb_transport_fw` 会进入本端回调。
+    /// 必须在推进仿真之前调用。
+    pub fn bind_external(&self, path: &str) -> BindStatus {
+        let path = cstring(path);
+        let raw = unsafe { ffi::sysc_tlm_target_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
+        BindStatus::from_raw(raw)
+    }
+
     /// 注册阻塞传输（LT）回调。
     pub fn on_b_transport<F>(&self, callback: F)
     where
@@ -533,6 +544,16 @@ impl TlmInitiator {
     /// 绑定目标端，必须在第一次推进仿真之前调用。
     pub fn bind(&self, target: &TlmTarget) {
         unsafe { ffi::sysc_tlm_bind(self.ptr.as_ptr(), target.as_ptr()) };
+    }
+
+    /// 绑定到 C++ 模块的目标套接字，`path` 形如 `"cpp_mem.target"`。
+    ///
+    /// 支持 `tlm_target_socket<>` 及其派生类（如 `tlm_utils::simple_target_socket`），
+    /// 因此可以直接对接既有的 LT/AT C++ 模型。必须在推进仿真之前调用。
+    pub fn bind_external(&self, path: &str) -> BindStatus {
+        let path = cstring(path);
+        let raw = unsafe { ffi::sysc_tlm_initiator_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
+        BindStatus::from_raw(raw)
     }
 
     /// 注册后向非阻塞传输（AT）回调。

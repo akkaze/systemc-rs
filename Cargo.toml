@@ -9,5 +9,21 @@ repository = "https://github.com/akkaze/systemc-rs"
 keywords = ["systemc", "simulation", "eda", "hardware"]
 categories = ["simulation", "hardware-support"]
 
+[features]
+# 互操作示例与测试需要把 examples/interop/cpp_model.cpp 编译进二进制。
+# 不启用时（如下游依赖、docs.rs）完全不会编译 C++ 示例。
+interop-example = []
+
 [dependencies]
 systemc-sys = "0.3.0"
+
+[build-dependencies]
+cc = "1"
+
+[[example]]
+name = "interop"
+required-features = ["interop-example"]
+
+[[test]]
+name = "interop"
+required-features = ["interop-example"]

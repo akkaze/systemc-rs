@@ -5,6 +5,7 @@ use std::ptr::NonNull;
 use systemc_sys as ffi;
 
 use crate::event::Event;
+use crate::interop::BindStatus;
 use crate::time::Time;
 use crate::util::{cstring, non_null};
 
@@ -58,6 +59,15 @@ impl Clock {
     /// 时钟周期。
     pub fn period(&self) -> Time {
         Time::from_seconds(unsafe { ffi::sysc_clock_period_seconds(self.ptr.as_ptr()) })
+    }
+
+    /// 把时钟接到 C++ 模块的布尔输入端口上，`path` 形如 `"cpp_mem.clk"`。
+    ///
+    /// 必须在第一次推进仿真之前调用。
+    pub fn bind_external_port(&self, path: &str) -> BindStatus {
+        let path = cstring(path);
+        let raw = unsafe { ffi::sysc_clock_bind_external_port(self.ptr.as_ptr(), path.as_ptr()) };
+        BindStatus::from_raw(raw)
     }
 
     /// 上升沿事件。

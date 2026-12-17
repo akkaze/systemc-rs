@@ -110,7 +110,14 @@ cargo run --example counter       # 时钟、复位、VCD 波形
 cargo run --example tlm_lt        # TLM-2.0 阻塞传输
 cargo run --example rtl_ports     # 端口、时序逻辑、FIFO
 cargo run --example tlm1_analysis # TLM-1 analysis 与 quantum keeper
+cargo run --example interop --features interop-example  # 与 C++ SystemC 模块互操作（LT/AT）
 ```
+
+互操作示例的顶层入口仍然是 Rust 的 `main`，C++ 模型
+[examples/interop/cpp_model.cpp](examples/interop/cpp_model.cpp) 由 `build.rs`
+编译并链接进同一个二进制。双方按层次名绑定：`TlmInitiator::bind_external`、
+`TlmTarget::bind_external`、`Signal::bind_external_port`、
+`Port::bind_external_signal` 与 `Clock::bind_external_port`。
 
 ## 注意事项
 

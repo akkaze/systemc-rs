@@ -112,7 +112,14 @@ cargo run --example counter       # clock, reset, VCD tracing
 cargo run --example tlm_lt        # TLM-2.0 blocking transport
 cargo run --example rtl_ports     # ports, clocked logic, FIFO
 cargo run --example tlm1_analysis # TLM-1 analysis and quantum keeper
+cargo run --example interop --features interop-example  # interoperate with C++ SystemC modules (LT/AT)
 ```
+
+The interop example keeps a Rust `main` as the top-level entry point and links the
+C++ model in [examples/interop/cpp_model.cpp](examples/interop/cpp_model.cpp)
+through `build.rs`. Bind by hierarchical name: `TlmInitiator::bind_external`,
+`TlmTarget::bind_external`, `Signal::bind_external_port`,
+`Port::bind_external_signal` and `Clock::bind_external_port`.
 
 ### Notes
 

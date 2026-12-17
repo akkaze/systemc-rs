@@ -7,6 +7,7 @@ use std::ptr::NonNull;
 use systemc_sys as ffi;
 
 use crate::event::Event;
+use crate::interop::BindStatus;
 use crate::signal::{Signal, SignalValue};
 use crate::util::{cstring, non_null};
 
@@ -20,6 +21,11 @@ pub trait ChannelValue: SignalValue {
     unsafe fn port_write(ptr: *mut ffi::sysc_port, value: Self);
     #[doc(hidden)]
     unsafe fn port_bind(ptr: *mut ffi::sysc_port, signal: *mut ffi::sysc_signal);
+    #[doc(hidden)]
+    unsafe fn port_bind_external(
+        ptr: *mut ffi::sysc_port,
+        path: *const c_char,
+    ) -> ffi::sysc_bind_status;
 
     #[doc(hidden)]
     unsafe fn fifo_create(name: *const c_char, size: c_int) -> *mut ffi::sysc_fifo;
@@ -39,6 +45,7 @@ pub trait ChannelValue: SignalValue {
 
 macro_rules! impl_channel_value {
     ($ty:ty, $port_new:path, $port_read:path, $port_write:path, $port_bind:path,
+     $port_bind_external:path,
      $fifo_new:path, $fifo_read:path, $fifo_write:path, $fifo_nb_read:path,
      $fifo_nb_write:path, $fifo_peek:path, $fifo_nb_peek:path) => {
         impl ChannelValue for $ty {
@@ -53,6 +60,12 @@ macro_rules! impl_channel_value {
             }
             unsafe fn port_bind(ptr: *mut ffi::sysc_port, signal: *mut ffi::sysc_signal) {
                 $port_bind(ptr, signal)
+            }
+            unsafe fn port_bind_external(
+                ptr: *mut ffi::sysc_port,
+                path: *const c_char,
+            ) -> ffi::sysc_bind_status {
+                $port_bind_external(ptr, path)
             }
 
             unsafe fn fifo_create(name: *const c_char, size: c_int) -> *mut ffi::sysc_fifo {
@@ -88,6 +101,7 @@ impl_channel_value!(
     ffi::sysc_port_int32_read,
     ffi::sysc_port_int32_write,
     ffi::sysc_port_int32_bind,
+    ffi::sysc_port_int32_bind_external_signal,
     ffi::sysc_fifo_int32_new,
     ffi::sysc_fifo_int32_read,
     ffi::sysc_fifo_int32_write,
@@ -102,6 +116,7 @@ impl_channel_value!(
     ffi::sysc_port_uint32_read,
     ffi::sysc_port_uint32_write,
     ffi::sysc_port_uint32_bind,
+    ffi::sysc_port_uint32_bind_external_signal,
     ffi::sysc_fifo_uint32_new,
     ffi::sysc_fifo_uint32_read,
     ffi::sysc_fifo_uint32_write,
@@ -116,6 +131,7 @@ impl_channel_value!(
     ffi::sysc_port_int64_read,
     ffi::sysc_port_int64_write,
     ffi::sysc_port_int64_bind,
+    ffi::sysc_port_int64_bind_external_signal,
     ffi::sysc_fifo_int64_new,
     ffi::sysc_fifo_int64_read,
     ffi::sysc_fifo_int64_write,
@@ -130,6 +146,7 @@ impl_channel_value!(
     ffi::sysc_port_uint64_read,
     ffi::sysc_port_uint64_write,
     ffi::sysc_port_uint64_bind,
+    ffi::sysc_port_uint64_bind_external_signal,
     ffi::sysc_fifo_uint64_new,
     ffi::sysc_fifo_uint64_read,
     ffi::sysc_fifo_uint64_write,
@@ -144,6 +161,7 @@ impl_channel_value!(
     ffi::sysc_port_float_read,
     ffi::sysc_port_float_write,
     ffi::sysc_port_float_bind,
+    ffi::sysc_port_float_bind_external_signal,
     ffi::sysc_fifo_float_new,
     ffi::sysc_fifo_float_read,
     ffi::sysc_fifo_float_write,
@@ -158,6 +176,7 @@ impl_channel_value!(
     ffi::sysc_port_double_read,
     ffi::sysc_port_double_write,
     ffi::sysc_port_double_bind,
+    ffi::sysc_port_double_bind_external_signal,
     ffi::sysc_fifo_double_new,
     ffi::sysc_fifo_double_read,
     ffi::sysc_fifo_double_write,
@@ -179,6 +198,12 @@ impl ChannelValue for bool {
     }
     unsafe fn port_bind(ptr: *mut ffi::sysc_port, signal: *mut ffi::sysc_signal) {
         ffi::sysc_port_bool_bind(ptr, signal)
+    }
+    unsafe fn port_bind_external(
+        ptr: *mut ffi::sysc_port,
+        path: *const c_char,
+    ) -> ffi::sysc_bind_status {
+        ffi::sysc_port_bool_bind_external_signal(ptr, path)
     }
 
     unsafe fn fifo_create(name: *const c_char, size: c_int) -> *mut ffi::sysc_fifo {
@@ -264,6 +289,15 @@ impl<T: ChannelValue> Port<T> {
     /// 绑定到信号，必须在第一次推进仿真之前调用。
     pub fn bind(&self, signal: &Signal<T>) {
         unsafe { T::port_bind(self.ptr.as_ptr(), signal.as_ptr() as *mut _) };
+    }
+
+    /// 绑定到 C++ 模块内部的信号，`path` 形如 `"cpp_mem.bus"`。
+    ///
+    /// 必须在第一次推进仿真之前调用。
+    pub fn bind_external_signal(&self, path: &str) -> BindStatus {
+        let path = cstring(path);
+        let raw = unsafe { T::port_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
+        BindStatus::from_raw(raw)
     }
 
     pub fn read(&self) -> T {

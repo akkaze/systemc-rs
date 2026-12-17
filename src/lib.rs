@@ -40,6 +40,7 @@ mod channel;
 mod clock;
 mod event;
 mod hierarchy;
+mod interop;
 mod module;
 mod process;
 mod signal;
@@ -58,6 +59,7 @@ pub use event::Event;
 pub use hierarchy::{
     find_object, report_error, report_fatal, report_info, report_warning, top_level_objects, Object,
 };
+pub use interop::BindStatus;
 pub use module::Module;
 pub use process::{spawn_thread, Process};
 pub use signal::{Signal, SignalValue};
