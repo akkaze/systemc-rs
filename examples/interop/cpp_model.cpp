@@ -28,21 +28,26 @@ struct example_rust_extension {
   uint32_t domain;
 };
 
+// 映射给 Rust 的 C 布局数据；它不是 C++ 扩展对象本身，因此不包含虚表指针。
+struct example_native_extension_data {
+  uint32_t domain;
+};
+
 // 真正的原生扩展：T::ID、clone() 和 copy_from() 都由 C++ 类型系统管理。
 class example_native_extension
     : public tlm::tlm_extension<example_native_extension> {
  public:
-  explicit example_native_extension(uint32_t value) : domain(value) {}
+  explicit example_native_extension(uint32_t value) : data{value} {}
 
   tlm::tlm_extension_base* clone() const override {
-    return new example_native_extension(domain);
+    return new example_native_extension(data.domain);
   }
 
   void copy_from(const tlm_extension_base& base) override {
-    domain = static_cast<const example_native_extension&>(base).domain;
+    data = static_cast<const example_native_extension&>(base).data;
   }
 
-  uint32_t domain;
+  example_native_extension_data data;
 };
 
 class example_target : public sc_core::sc_module,
@@ -88,6 +93,19 @@ class example_target : public sc_core::sc_module,
       return;
     }
     txn.set_response_status(tlm::TLM_OK_RESPONSE);
+
+    // C++ 目标创建并持有原生扩展，Rust 发起端随后读取其映射视图。
+    if (address == 0x20 && txn.is_write()) {
+      auto* payload = reinterpret_cast<sysc_tlm_payload*>(&txn);
+      auto* extension =
+          sysc_shim::get_native_extension<example_native_extension>(payload);
+      if (extension == nullptr) {
+        extension = new example_native_extension(0x42);
+        sysc_shim::set_native_extension(payload, extension);
+      } else {
+        extension->data.domain = 0x42;
+      }
+    }
   }
 
   void b_transport(tlm::tlm_generic_payload& txn,
@@ -243,7 +261,7 @@ int sysc_example_initiator_failures(const void* model) {
   return static_cast<const example_initiator*>(model)->failures();
 }
 
-// 以下适配函数专门验证 TLM 扩展 ABI，不参与示例仿真。
+// 以下适配函数验证 TLM 扩展 ABI 与 Rust 映射。
 int sysc_example_rust_extension_domain(const sysc_tlm_payload* payload,
                                        uint32_t key) {
   const auto* extension = static_cast<const example_rust_extension*>(
@@ -259,7 +277,7 @@ int sysc_example_native_extension_assign(sysc_tlm_payload* payload,
   auto* extension =
       sysc_shim::get_native_extension<example_native_extension>(payload);
   if (extension != nullptr) {
-    extension->domain = domain;
+    extension->data.domain = domain;
     return 1;
   }
   sysc_shim::set_native_extension(payload,
@@ -270,7 +288,13 @@ int sysc_example_native_extension_assign(sysc_tlm_payload* payload,
 int sysc_example_native_extension_domain(const sysc_tlm_payload* payload) {
   const auto* extension =
       sysc_shim::get_native_extension<example_native_extension>(payload);
-  return extension == nullptr ? -1 : static_cast<int>(extension->domain);
+  return extension == nullptr ? -1 : static_cast<int>(extension->data.domain);
+}
+
+void* sysc_example_native_extension_data(const sysc_tlm_payload* payload) {
+  auto* extension =
+      sysc_shim::get_native_extension<example_native_extension>(payload);
+  return extension == nullptr ? nullptr : &extension->data;
 }
 
 sysc_tlm_payload* sysc_example_payload_deep_copy_new(

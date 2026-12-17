@@ -11,6 +11,7 @@ pub use custom::{
     CustomPhase, CustomProtocol, CustomTlmInitiator, CustomTlmTarget, CustomTransaction,
     CustomTransactionRef,
 };
+pub use extension::NativeExtension;
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -300,6 +301,16 @@ impl<'a> TransactionRef<'a> {
     pub fn remove_extension<T: 'static>(&mut self) -> bool {
         extension::remove::<T>(self.ptr.as_ptr())
     }
+
+    /// 通过 C++ 适配器读取原生 `tlm_extension<T>` 的映射视图。
+    pub fn native_extension<T: NativeExtension>(&self) -> Option<&T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取原生扩展的映射视图，修改直接写回 C++ 数据区域。
+    pub fn native_extension_mut<T: NativeExtension>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_mut() }
+    }
 }
 
 /// 由发起端拥有并交给 TLM 传输使用的负载。
@@ -413,6 +424,16 @@ impl Transaction {
     /// 移除并释放指定类型的扩展，返回扩展是否存在。
     pub fn remove_extension<T: 'static>(&mut self) -> bool {
         extension::remove::<T>(self.ptr.as_ptr())
+    }
+
+    /// 通过 C++ 适配器读取原生 `tlm_extension<T>` 的映射视图。
+    pub fn native_extension<T: NativeExtension>(&self) -> Option<&T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取原生扩展的映射视图，修改直接写回 C++ 数据区域。
+    pub fn native_extension_mut<T: NativeExtension>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_mut() }
     }
 
     /// 借出负载视图（生命周期受 `&mut self` 约束）。
