@@ -64,7 +64,9 @@ impl Simulator {
     /// 当前时间的 SystemC 文本表示，例如 `10 ns`。
     pub fn time_stamp() -> String {
         let raw = unsafe { ffi::sysc_time_stamp_string() };
-        let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        let text = unsafe { CStr::from_ptr(raw) }
+            .to_string_lossy()
+            .into_owned();
         unsafe { ffi::sysc_string_free(raw) };
         text
     }

@@ -49,7 +49,10 @@ macro_rules! impl_channel_value {
      $fifo_new:path, $fifo_read:path, $fifo_write:path, $fifo_nb_read:path,
      $fifo_nb_write:path, $fifo_peek:path, $fifo_nb_peek:path) => {
         impl ChannelValue for $ty {
-            unsafe fn port_create(name: *const c_char, dir: ffi::sysc_port_dir) -> *mut ffi::sysc_port {
+            unsafe fn port_create(
+                name: *const c_char,
+                dir: ffi::sysc_port_dir,
+            ) -> *mut ffi::sysc_port {
                 $port_new(name, dir)
             }
             unsafe fn port_read(ptr: *const ffi::sysc_port) -> Self {
@@ -269,7 +272,10 @@ impl<T: ChannelValue> Port<T> {
     pub fn new(name: &str, direction: PortDirection) -> Port<T> {
         let name = cstring(name);
         Port {
-            ptr: non_null(unsafe { T::port_create(name.as_ptr(), direction.to_raw()) }, "port"),
+            ptr: non_null(
+                unsafe { T::port_create(name.as_ptr(), direction.to_raw()) },
+                "port",
+            ),
             marker: PhantomData,
         }
     }

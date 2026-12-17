@@ -10,6 +10,8 @@ use systemc_sys as ffi;
 use crate::event::Event;
 use crate::util::{cstring, event_ptrs, non_null};
 
+type ProcessCallback = Box<Box<dyn FnMut()>>;
+
 /// SystemC 模块。
 ///
 /// 一个模块可以注册多个方法进程或线程进程；所有进程必须在 `sc_start`
@@ -17,7 +19,7 @@ use crate::util::{cstring, event_ptrs, non_null};
 pub struct Module {
     ptr: NonNull<ffi::sysc_module>,
     // 回调所有权由 Rust 侧持有，保证进程运行时闭包仍然有效。
-    callbacks: RefCell<Vec<Box<Box<dyn FnMut()>>>>,
+    callbacks: RefCell<Vec<ProcessCallback>>,
 }
 
 impl Module {
@@ -25,7 +27,10 @@ impl Module {
     pub fn new(name: &str) -> Module {
         let name = cstring(name);
         Module {
-            ptr: non_null(unsafe { ffi::sysc_module_new(name.as_ptr()) }, name.to_str().unwrap()),
+            ptr: non_null(
+                unsafe { ffi::sysc_module_new(name.as_ptr()) },
+                name.to_str().unwrap(),
+            ),
             callbacks: RefCell::new(Vec::new()),
         }
     }
@@ -89,7 +94,7 @@ impl Module {
     where
         F: FnMut() + 'static,
     {
-        let boxed: Box<Box<dyn FnMut()>> = Box::new(Box::new(body));
+        let boxed: ProcessCallback = Box::new(Box::new(body));
         let user = (&*boxed) as *const Box<dyn FnMut()> as *mut c_void;
         self.callbacks.borrow_mut().push(boxed);
         user

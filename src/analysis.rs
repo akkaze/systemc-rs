@@ -11,6 +11,8 @@ use systemc_sys as ffi;
 use crate::signal::SignalValue;
 use crate::util::{cstring, non_null};
 
+type AnalysisCallback<T> = Box<Box<dyn FnMut(T)>>;
+
 /// 支持 analysis 传输的值类型。
 pub trait AnalysisValue: SignalValue {
     #[doc(hidden)]
@@ -107,7 +109,10 @@ impl<T: AnalysisValue> AnalysisPort<T> {
     pub fn new(name: &str) -> AnalysisPort<T> {
         let name = cstring(name);
         AnalysisPort {
-            ptr: non_null(unsafe { T::analysis_port_create(name.as_ptr()) }, "analysis port"),
+            ptr: non_null(
+                unsafe { T::analysis_port_create(name.as_ptr()) },
+                "analysis port",
+            ),
             marker: PhantomData,
         }
     }
@@ -125,7 +130,7 @@ impl<T: AnalysisValue> AnalysisPort<T> {
 /// analysis 订阅端，用 Rust 闭包实现 `tlm_analysis_if<T>::write`。
 pub struct AnalysisSubscriber<T: AnalysisValue> {
     ptr: NonNull<ffi::sysc_analysis_subscriber>,
-    _callbacks: RefCell<Vec<Box<Box<dyn FnMut(T)>>>>,
+    _callbacks: RefCell<Vec<AnalysisCallback<T>>>,
     marker: PhantomData<T>,
 }
 
@@ -134,7 +139,7 @@ impl<T: AnalysisValue> AnalysisSubscriber<T> {
     where
         F: FnMut(T) + 'static,
     {
-        let boxed: Box<Box<dyn FnMut(T)>> = Box::new(Box::new(callback));
+        let boxed: AnalysisCallback<T> = Box::new(Box::new(callback));
         let user = (&*boxed) as *const Box<dyn FnMut(T)> as *mut c_void;
         let ptr = non_null(
             unsafe { T::analysis_subscriber_create(analysis_trampoline::<T>, user) },

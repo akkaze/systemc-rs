@@ -44,7 +44,11 @@ impl Time {
     pub fn from_seconds(value: f64) -> Time {
         let fs = (value * 1e15).round();
         Time {
-            fs: if fs.is_finite() && fs > 0.0 { fs as u64 } else { 0 },
+            fs: if fs.is_finite() && fs > 0.0 {
+                fs as u64
+            } else {
+                0
+            },
         }
     }
 

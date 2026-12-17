@@ -238,7 +238,8 @@ impl<'a> TransactionRef<'a> {
     }
 
     pub fn byte_enable(&self) -> Option<&[u8]> {
-        let length = unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
+        let length =
+            unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
         if length == 0 {
             return None;
         }
@@ -247,7 +248,8 @@ impl<'a> TransactionRef<'a> {
     }
 
     pub fn byte_enable_mut(&mut self) -> Option<&mut [u8]> {
-        let length = unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
+        let length =
+            unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
         if length == 0 {
             return None;
         }
@@ -418,6 +420,8 @@ type DebugCallback = dyn for<'a> FnMut(TransactionRef<'a>) -> u32;
 type InvalidateCallback = dyn FnMut(u64, u64);
 
 /// TLM-2.0 目标端，承载 `tlm_target_socket` 与前向接口回调。
+// 外层 Box 为 C ABI 提供瘦指针，不能按普通 Vec<Box<T>> 去掉。
+#[allow(clippy::vec_box)]
 pub struct TlmTarget {
     ptr: NonNull<ffi::sysc_tlm_target>,
     b_transport_callbacks: RefCell<Vec<Box<Box<BTransportCallback>>>>,
@@ -430,7 +434,10 @@ impl TlmTarget {
     pub fn new(name: &str) -> TlmTarget {
         let name = cstring(name);
         TlmTarget {
-            ptr: non_null(unsafe { ffi::sysc_tlm_target_new(name.as_ptr()) }, "TLM target"),
+            ptr: non_null(
+                unsafe { ffi::sysc_tlm_target_new(name.as_ptr()) },
+                "TLM target",
+            ),
             b_transport_callbacks: RefCell::new(Vec::new()),
             nb_fw_callbacks: RefCell::new(Vec::new()),
             dmi_callbacks: RefCell::new(Vec::new()),
@@ -462,7 +469,11 @@ impl TlmTarget {
         let boxed: Box<Box<BTransportCallback>> = Box::new(Box::new(callback));
         let user = (&*boxed) as *const Box<BTransportCallback> as *mut c_void;
         unsafe {
-            ffi::sysc_tlm_target_set_b_transport(self.ptr.as_ptr(), Some(b_transport_trampoline), user);
+            ffi::sysc_tlm_target_set_b_transport(
+                self.ptr.as_ptr(),
+                Some(b_transport_trampoline),
+                user,
+            );
         }
         self.b_transport_callbacks.borrow_mut().push(boxed);
     }
@@ -505,7 +516,11 @@ impl TlmTarget {
         let boxed: Box<Box<DebugCallback>> = Box::new(Box::new(callback));
         let user = (&*boxed) as *const Box<DebugCallback> as *mut c_void;
         unsafe {
-            ffi::sysc_tlm_target_set_transport_dbg(self.ptr.as_ptr(), Some(transport_dbg_trampoline), user);
+            ffi::sysc_tlm_target_set_transport_dbg(
+                self.ptr.as_ptr(),
+                Some(transport_dbg_trampoline),
+                user,
+            );
         }
         self.dbg_callbacks.borrow_mut().push(boxed);
     }
@@ -516,6 +531,8 @@ impl TlmTarget {
 }
 
 /// TLM-2.0 发起端，承载 `tlm_initiator_socket` 与后向接口回调。
+// 外层 Box 为 C ABI 提供瘦指针，不能按普通 Vec<Box<T>> 去掉。
+#[allow(clippy::vec_box)]
 pub struct TlmInitiator {
     ptr: NonNull<ffi::sysc_tlm_initiator>,
     nb_bw_callbacks: RefCell<Vec<Box<Box<NbTransportCallback>>>>,
@@ -552,7 +569,8 @@ impl TlmInitiator {
     /// 因此可以直接对接既有的 LT/AT C++ 模型。必须在推进仿真之前调用。
     pub fn bind_external(&self, path: &str) -> BindStatus {
         let path = cstring(path);
-        let raw = unsafe { ffi::sysc_tlm_initiator_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
+        let raw =
+            unsafe { ffi::sysc_tlm_initiator_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
         BindStatus::from_raw(raw)
     }
 
@@ -651,7 +669,9 @@ impl TlmInitiator {
     /// Debug transport，返回实际传输的字节数。
     pub fn transport_dbg(&self, transaction: &mut Transaction) -> u32 {
         transaction.sync();
-        unsafe { ffi::sysc_tlm_initiator_transport_dbg(self.ptr.as_ptr(), transaction.ptr.as_ptr()) }
+        unsafe {
+            ffi::sysc_tlm_initiator_transport_dbg(self.ptr.as_ptr(), transaction.ptr.as_ptr())
+        }
     }
 }
 

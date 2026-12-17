@@ -9,8 +9,7 @@ use std::ffi::{c_char, c_void, CString};
 use std::rc::Rc;
 
 use systemc_rs::tlm::{
-    Dmi, Phase, QuantumKeeper, Response, Sync, TlmInitiator, TlmTarget, Transaction,
-    TransactionRef,
+    Dmi, Phase, QuantumKeeper, Response, Sync, TlmInitiator, TlmTarget, Transaction, TransactionRef,
 };
 use systemc_rs::{wait, BindStatus, Clock, Signal, Simulator, Time};
 
@@ -40,7 +39,10 @@ fn rust_and_cpp_modules_interoperate() {
     let clock = Clock::new("clk", Time::from_ns(10.0));
     let cpp_value = Signal::<u32>::new("cpp_value");
     assert_eq!(clock.bind_external_port("cpp_mem.clk"), BindStatus::Ok);
-    assert_eq!(cpp_value.bind_external_port("cpp_mem.value"), BindStatus::Ok);
+    assert_eq!(
+        cpp_value.bind_external_port("cpp_mem.value"),
+        BindStatus::Ok
+    );
     assert_eq!(
         cpp_value.bind_external_port("cpp_mem.missing"),
         BindStatus::NotFound
