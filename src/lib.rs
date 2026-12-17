@@ -68,6 +68,8 @@ pub use sim::{
     wait_timeout, Simulator,
 };
 pub use sync::{Mutex, Semaphore};
+#[cfg(feature = "macros")]
+pub use systemc_rs_macros::sc_module;
 pub use time::Time;
 pub use trace::TraceFile;
 

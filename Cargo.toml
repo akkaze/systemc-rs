@@ -1,3 +1,6 @@
+[workspace]
+members = ["systemc-rs-macros"]
+
 [package]
 name = "systemc-rs"
 version = "0.3.0"
@@ -13,9 +16,12 @@ categories = ["simulation", "hardware-support"]
 # 互操作示例与测试需要把 examples/interop/cpp_model.cpp 编译进二进制。
 # 不启用时（如下游依赖、docs.rs）完全不会编译 C++ 示例。
 interop-example = []
+# 属性宏是可选语法层，不改变默认运行时依赖。
+macros = ["dep:systemc-rs-macros"]
 
 [dependencies]
 systemc-sys = "0.3.0"
+systemc-rs-macros = { version = "0.1.0", path = "systemc-rs-macros", optional = true }
 
 [build-dependencies]
 cc = "1"
@@ -31,3 +37,7 @@ required-features = ["interop-example"]
 [[test]]
 name = "tlm_extension"
 required-features = ["interop-example"]
+
+[[test]]
+name = "cthread_macro"
+required-features = ["macros"]
