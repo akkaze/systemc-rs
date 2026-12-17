@@ -34,5 +34,9 @@ fn main() {
     reset.write(false);
     Simulator::run(Time::from_ns(100.0));
 
-    println!("final count = {} at {}", count.read(), Simulator::time_stamp());
+    println!(
+        "final count = {} at {}",
+        count.read(),
+        Simulator::time_stamp()
+    );
 }

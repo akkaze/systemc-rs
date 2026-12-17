@@ -51,7 +51,9 @@ impl Object {
     }
 
     pub fn children(&self) -> Vec<Object> {
-        (0..self.child_count()).filter_map(|index| self.child(index)).collect()
+        (0..self.child_count())
+            .filter_map(|index| self.child(index))
+            .collect()
     }
 }
 

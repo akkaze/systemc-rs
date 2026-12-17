@@ -4,6 +4,15 @@
 //! `tlm_initiator_socket`，通过 [`TlmInitiator::bind`] 绑定。所有回调都必须在
 //! 第一次推进仿真之前注册。
 
+mod custom;
+mod extension;
+
+pub use custom::{
+    CustomPhase, CustomProtocol, CustomTlmInitiator, CustomTlmTarget, CustomTransaction,
+    CustomTransactionRef,
+};
+pub use extension::NativeExtension;
+
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -238,7 +247,8 @@ impl<'a> TransactionRef<'a> {
     }
 
     pub fn byte_enable(&self) -> Option<&[u8]> {
-        let length = unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
+        let length =
+            unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
         if length == 0 {
             return None;
         }
@@ -247,7 +257,8 @@ impl<'a> TransactionRef<'a> {
     }
 
     pub fn byte_enable_mut(&mut self) -> Option<&mut [u8]> {
-        let length = unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
+        let length =
+            unsafe { ffi::sysc_tlm_payload_byte_enable_length(self.ptr.as_ptr()) } as usize;
         if length == 0 {
             return None;
         }
@@ -269,6 +280,36 @@ impl<'a> TransactionRef<'a> {
 
     pub fn set_dmi_allowed(&self, allowed: bool) {
         unsafe { ffi::sysc_tlm_payload_set_dmi_allowed(self.ptr.as_ptr(), i32::from(allowed)) };
+    }
+
+    /// 读取按 Rust 类型区分的自定义扩展。
+    pub fn extension<T: 'static>(&self) -> Option<&T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取自定义扩展。
+    pub fn extension_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_mut() }
+    }
+
+    /// 设置扩展；旧值由负载释放，GP 深拷贝时通过 `Clone` 复制新值。
+    pub fn set_extension<T: Clone + 'static>(&mut self, value: T) {
+        extension::set(self.ptr.as_ptr(), value);
+    }
+
+    /// 移除并释放指定类型的扩展，返回扩展是否存在。
+    pub fn remove_extension<T: 'static>(&mut self) -> bool {
+        extension::remove::<T>(self.ptr.as_ptr())
+    }
+
+    /// 通过 C++ 适配器读取原生 `tlm_extension<T>` 的映射视图。
+    pub fn native_extension<T: NativeExtension>(&self) -> Option<&T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取原生扩展的映射视图，修改直接写回 C++ 数据区域。
+    pub fn native_extension_mut<T: NativeExtension>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_mut() }
     }
 }
 
@@ -365,6 +406,36 @@ impl Transaction {
         unsafe { ffi::sysc_tlm_payload_set_dmi_allowed(self.ptr.as_ptr(), i32::from(allowed)) };
     }
 
+    /// 读取按 Rust 类型区分的自定义扩展。
+    pub fn extension<T: 'static>(&self) -> Option<&T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取自定义扩展。
+    pub fn extension_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get::<T>(self.ptr.as_ptr()).as_mut() }
+    }
+
+    /// 设置扩展；旧值由负载释放，GP 深拷贝时通过 `Clone` 复制新值。
+    pub fn set_extension<T: Clone + 'static>(&mut self, value: T) {
+        extension::set(self.ptr.as_ptr(), value);
+    }
+
+    /// 移除并释放指定类型的扩展，返回扩展是否存在。
+    pub fn remove_extension<T: 'static>(&mut self) -> bool {
+        extension::remove::<T>(self.ptr.as_ptr())
+    }
+
+    /// 通过 C++ 适配器读取原生 `tlm_extension<T>` 的映射视图。
+    pub fn native_extension<T: NativeExtension>(&self) -> Option<&T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_ref() }
+    }
+
+    /// 可变读取原生扩展的映射视图，修改直接写回 C++ 数据区域。
+    pub fn native_extension_mut<T: NativeExtension>(&mut self) -> Option<&mut T> {
+        unsafe { extension::get_native::<T>(self.ptr.as_ptr()).as_mut() }
+    }
+
     /// 借出负载视图（生命周期受 `&mut self` 约束）。
     pub fn as_ref(&mut self) -> TransactionRef<'_> {
         self.sync();
@@ -418,6 +489,8 @@ type DebugCallback = dyn for<'a> FnMut(TransactionRef<'a>) -> u32;
 type InvalidateCallback = dyn FnMut(u64, u64);
 
 /// TLM-2.0 目标端，承载 `tlm_target_socket` 与前向接口回调。
+// 外层 Box 为 C ABI 提供瘦指针，不能按普通 Vec<Box<T>> 去掉。
+#[allow(clippy::vec_box)]
 pub struct TlmTarget {
     ptr: NonNull<ffi::sysc_tlm_target>,
     b_transport_callbacks: RefCell<Vec<Box<Box<BTransportCallback>>>>,
@@ -430,7 +503,10 @@ impl TlmTarget {
     pub fn new(name: &str) -> TlmTarget {
         let name = cstring(name);
         TlmTarget {
-            ptr: non_null(unsafe { ffi::sysc_tlm_target_new(name.as_ptr()) }, "TLM target"),
+            ptr: non_null(
+                unsafe { ffi::sysc_tlm_target_new(name.as_ptr()) },
+                "TLM target",
+            ),
             b_transport_callbacks: RefCell::new(Vec::new()),
             nb_fw_callbacks: RefCell::new(Vec::new()),
             dmi_callbacks: RefCell::new(Vec::new()),
@@ -462,7 +538,11 @@ impl TlmTarget {
         let boxed: Box<Box<BTransportCallback>> = Box::new(Box::new(callback));
         let user = (&*boxed) as *const Box<BTransportCallback> as *mut c_void;
         unsafe {
-            ffi::sysc_tlm_target_set_b_transport(self.ptr.as_ptr(), Some(b_transport_trampoline), user);
+            ffi::sysc_tlm_target_set_b_transport(
+                self.ptr.as_ptr(),
+                Some(b_transport_trampoline),
+                user,
+            );
         }
         self.b_transport_callbacks.borrow_mut().push(boxed);
     }
@@ -505,7 +585,11 @@ impl TlmTarget {
         let boxed: Box<Box<DebugCallback>> = Box::new(Box::new(callback));
         let user = (&*boxed) as *const Box<DebugCallback> as *mut c_void;
         unsafe {
-            ffi::sysc_tlm_target_set_transport_dbg(self.ptr.as_ptr(), Some(transport_dbg_trampoline), user);
+            ffi::sysc_tlm_target_set_transport_dbg(
+                self.ptr.as_ptr(),
+                Some(transport_dbg_trampoline),
+                user,
+            );
         }
         self.dbg_callbacks.borrow_mut().push(boxed);
     }
@@ -516,6 +600,8 @@ impl TlmTarget {
 }
 
 /// TLM-2.0 发起端，承载 `tlm_initiator_socket` 与后向接口回调。
+// 外层 Box 为 C ABI 提供瘦指针，不能按普通 Vec<Box<T>> 去掉。
+#[allow(clippy::vec_box)]
 pub struct TlmInitiator {
     ptr: NonNull<ffi::sysc_tlm_initiator>,
     nb_bw_callbacks: RefCell<Vec<Box<Box<NbTransportCallback>>>>,
@@ -552,7 +638,8 @@ impl TlmInitiator {
     /// 因此可以直接对接既有的 LT/AT C++ 模型。必须在推进仿真之前调用。
     pub fn bind_external(&self, path: &str) -> BindStatus {
         let path = cstring(path);
-        let raw = unsafe { ffi::sysc_tlm_initiator_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
+        let raw =
+            unsafe { ffi::sysc_tlm_initiator_bind_external(self.ptr.as_ptr(), path.as_ptr()) };
         BindStatus::from_raw(raw)
     }
 
@@ -651,7 +738,9 @@ impl TlmInitiator {
     /// Debug transport，返回实际传输的字节数。
     pub fn transport_dbg(&self, transaction: &mut Transaction) -> u32 {
         transaction.sync();
-        unsafe { ffi::sysc_tlm_initiator_transport_dbg(self.ptr.as_ptr(), transaction.ptr.as_ptr()) }
+        unsafe {
+            ffi::sysc_tlm_initiator_transport_dbg(self.ptr.as_ptr(), transaction.ptr.as_ptr())
+        }
     }
 }
 

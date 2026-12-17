@@ -11,6 +11,16 @@ use systemc_rs::tlm::{
 };
 use systemc_rs::{Module, Simulator, Time};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BurstExtension {
+    beats: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SecurityExtension {
+    domain: u32,
+}
+
 #[test]
 fn tlm_lt_dbg_and_dmi() {
     let memory = Rc::new(RefCell::new(vec![0u8; 256]));
@@ -22,6 +32,11 @@ fn tlm_lt_dbg_and_dmi() {
         move |mut txn: TransactionRef<'_>, delay: &mut Time| {
             let start = txn.address() as usize;
             let length = txn.data_length();
+            if txn.command() == Command::Write && txn.address() == 0x10 {
+                assert_eq!(txn.extension::<BurstExtension>().unwrap().beats, 4);
+                assert_eq!(txn.extension::<SecurityExtension>().unwrap().domain, 7);
+                txn.extension_mut::<BurstExtension>().unwrap().beats = 8;
+            }
             let mut memory = memory.borrow_mut();
             if start + length > memory.len() {
                 txn.set_response(Response::AddressError);
@@ -81,12 +96,18 @@ fn tlm_lt_dbg_and_dmi() {
 
     let stimulus = Module::new("stimulus");
     stimulus.thread("run", &[], move || {
-        // 阻塞写
+        // 阻塞写，同时携带两种独立扩展
         let mut write = Transaction::write(0x10, vec![1, 2, 3, 4]);
+        write.set_extension(BurstExtension { beats: 4 });
+        write.set_extension(SecurityExtension { domain: 7 });
         let mut delay = Time::ZERO;
         initiator.b_transport(&mut write, &mut delay);
         assert_eq!(write.response(), Response::Ok);
         assert_eq!(delay, Time::from_ns(5.0));
+        assert_eq!(write.extension::<BurstExtension>().unwrap().beats, 8);
+        assert!(write.remove_extension::<SecurityExtension>());
+        assert!(!write.remove_extension::<SecurityExtension>());
+        assert!(write.extension::<SecurityExtension>().is_none());
 
         // 阻塞读
         let mut read = Transaction::read(0x10, 4);

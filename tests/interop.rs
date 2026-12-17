@@ -9,20 +9,34 @@ use std::ffi::{c_char, c_void, CString};
 use std::rc::Rc;
 
 use systemc_rs::tlm::{
-    Dmi, Phase, QuantumKeeper, Response, Sync, TlmInitiator, TlmTarget, Transaction,
-    TransactionRef,
+    Dmi, NativeExtension, Phase, QuantumKeeper, Response, Sync, TlmInitiator, TlmTarget,
+    Transaction, TransactionRef,
 };
 use systemc_rs::{wait, BindStatus, Clock, Signal, Simulator, Time};
+use systemc_sys as ffi;
 
 // 由 build.rs 编译的 examples/interop/cpp_model.cpp 提供。
 extern "C" {
     fn sysc_example_target_new(name: *const c_char) -> *mut c_void;
     fn sysc_example_initiator_new(name: *const c_char) -> *mut c_void;
     fn sysc_example_initiator_failures(model: *const c_void) -> i32;
+    fn sysc_example_native_extension_data(payload: *const ffi::sysc_tlm_payload) -> *mut c_void;
 }
 
 fn cstr(value: &str) -> CString {
     CString::new(value).unwrap()
+}
+
+#[repr(C)]
+struct NativeSecurity {
+    domain: u32,
+}
+
+// C++ 适配器返回 example_native_extension_data 的借用指针，布局与此处一致。
+unsafe impl NativeExtension for NativeSecurity {
+    unsafe fn get(payload: *const ffi::sysc_tlm_payload) -> *mut Self {
+        sysc_example_native_extension_data(payload) as *mut Self
+    }
 }
 
 #[test]
@@ -40,7 +54,10 @@ fn rust_and_cpp_modules_interoperate() {
     let clock = Clock::new("clk", Time::from_ns(10.0));
     let cpp_value = Signal::<u32>::new("cpp_value");
     assert_eq!(clock.bind_external_port("cpp_mem.clk"), BindStatus::Ok);
-    assert_eq!(cpp_value.bind_external_port("cpp_mem.value"), BindStatus::Ok);
+    assert_eq!(
+        cpp_value.bind_external_port("cpp_mem.value"),
+        BindStatus::Ok
+    );
     assert_eq!(
         cpp_value.bind_external_port("cpp_mem.missing"),
         BindStatus::NotFound
@@ -100,6 +117,16 @@ fn rust_and_cpp_modules_interoperate() {
             initiator.b_transport(&mut txn, &mut delay);
             assert_eq!(txn.response(), Response::Ok);
             assert_eq!(delay, Time::from_ns(10.0));
+            // C++ 目标附加原生扩展；Rust 读取并直接修改其 C 布局数据。
+            assert_eq!(
+                txn.native_extension::<NativeSecurity>().unwrap().domain,
+                0x42
+            );
+            txn.native_extension_mut::<NativeSecurity>().unwrap().domain = 0x43;
+            assert_eq!(
+                txn.native_extension::<NativeSecurity>().unwrap().domain,
+                0x43
+            );
 
             let mut read = Transaction::read(0x20, 4);
             let mut read_delay = Time::ZERO;

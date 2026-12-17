@@ -41,7 +41,10 @@ impl Semaphore {
     pub fn new(name: &str, initial: i32) -> Semaphore {
         let name = cstring(name);
         Semaphore {
-            ptr: non_null(unsafe { ffi::sysc_semaphore_new(name.as_ptr(), initial) }, "semaphore"),
+            ptr: non_null(
+                unsafe { ffi::sysc_semaphore_new(name.as_ptr(), initial) },
+                "semaphore",
+            ),
         }
     }
 

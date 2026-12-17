@@ -48,7 +48,10 @@ fn main() {
     let clock = Clock::new("clk", Time::from_ns(10.0));
     let cpp_value = Signal::<u32>::new("cpp_value");
     assert_eq!(clock.bind_external_port("cpp_mem.clk"), BindStatus::Ok);
-    assert_eq!(cpp_value.bind_external_port("cpp_mem.value"), BindStatus::Ok);
+    assert_eq!(
+        cpp_value.bind_external_port("cpp_mem.value"),
+        BindStatus::Ok
+    );
     assert_eq!(
         cpp_value.bind_external_port("cpp_mem.missing"),
         BindStatus::NotFound
@@ -142,7 +145,11 @@ fn main() {
             let transferred = initiator.transport_dbg(&mut dbg);
             assert_eq!(transferred, 4);
             assert_eq!(dbg.data(), &[0x11, 0x22, 0x33, 0x44]);
-            println!("[rust] transport_dbg 读取 {} 字节 {:02x?}", transferred, dbg.data());
+            println!(
+                "[rust] transport_dbg 读取 {} 字节 {:02x?}",
+                transferred,
+                dbg.data()
+            );
 
             // quantum keeper：把 4 次 LT 写入的延迟累加后再同步。
             let keeper = QuantumKeeper::new();

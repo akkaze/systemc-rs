@@ -23,7 +23,11 @@ fn main() {
         fifo.write(1);
         fifo.write(2);
         wait(Time::from_ns(1.0));
-        println!("fifo: available = {}, head = {}", fifo.num_available(), fifo.peek());
+        println!(
+            "fifo: available = {}, head = {}",
+            fifo.num_available(),
+            fifo.peek()
+        );
         println!("fifo: read = {}", fifo.read());
         Simulator::stop();
     });
