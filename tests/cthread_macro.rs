@@ -30,12 +30,36 @@ impl Counter {
     }
 }
 
+struct Worker {
+    done: Signal<bool>,
+}
+
+#[sc_module]
+impl Worker {
+    #[sc_ctor]
+    fn new() -> Self {
+        Self {
+            done: Signal::new("macro_worker_done"),
+        }
+    }
+
+    #[thread]
+    fn run(&self) {
+        // 普通同步函数可以连续等待，不需要 async/await。
+        systemc_rs::wait(Time::from_ns(5.0));
+        systemc_rs::wait(Time::from_ns(5.0));
+        self.done.write(true);
+    }
+}
+
 #[test]
-fn generated_cthread_obeys_clock_and_reset() {
+fn generated_processes_use_native_scheduling() {
     let counter = Counter::new();
+    let worker = Worker::new();
     // 初始复位无效时，初始化不能额外执行一次计数。
     Simulator::run_delta();
     assert_eq!(counter.value.read(), 0);
+    assert!(!worker.done.read());
 
     // 激活复位后再保持 25ns，验证初始化和激活沿两条路径。
     counter.rst.write(true);
@@ -43,6 +67,7 @@ fn generated_cthread_obeys_clock_and_reset() {
     Simulator::run_delta();
     assert_eq!(counter.value.read(), 0);
     Simulator::run(Time::from_ns(25.0));
+    assert!(worker.done.read());
     counter.rst.write(false);
     Simulator::run(Time::from_ns(100.0));
     assert_eq!(counter.value.read(), 10);
