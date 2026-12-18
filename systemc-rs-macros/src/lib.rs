@@ -8,7 +8,7 @@ use syn::{
     ReturnType, Token, Type,
 };
 
-/// 包装 `#[sc_ctor]`，并注册 `#[cthread]` / `#[reset]` 单拍时钟进程。
+/// 包装 `#[sc_ctor]`，并注册同步 `#[thread]` 与 `#[cthread]` 进程。
 #[proc_macro_attribute]
 pub fn sc_module(args: TokenStream, input: TokenStream) -> TokenStream {
     if !args.is_empty() {
@@ -60,6 +60,12 @@ pub fn sc_module(args: TokenStream, input: TokenStream) -> TokenStream {
             return Error::new_spanned(&method.sig, "#[reset] 必须搭配 #[cthread]")
                 .into_compile_error()
                 .into();
+        }
+        if take_attr(&mut method.attrs, "thread").is_some() {
+            match prepare_thread(method) {
+                Ok(registration) => registrations.push(registration),
+                Err(error) => return error.into_compile_error().into(),
+            }
         }
     }
     let Some(visibility) = constructor else {
@@ -165,6 +171,48 @@ fn prepare_cthread(
                     #initial_guard
                     __sc_callback_this.#name()
                 }
+            },
+        );
+    }})
+}
+
+fn prepare_thread(method: &syn::ImplItemFn) -> Result<proc_macro2::TokenStream> {
+    if method.sig.asyncness.is_some() {
+        return Err(Error::new_spanned(
+            &method.sig,
+            "#[thread] 使用同步 fn，直接调用现有 wait 系列函数",
+        ));
+    }
+    if method.sig.inputs.len() != 1
+        || !matches!(method.sig.inputs.first(), Some(FnArg::Receiver(receiver))
+            if receiver.reference.is_some() && receiver.mutability.is_none())
+    {
+        return Err(Error::new_spanned(
+            &method.sig,
+            "#[thread] 只支持 fn(&self)",
+        ));
+    }
+    match &method.sig.output {
+        ReturnType::Default => {}
+        ReturnType::Type(_, ty) if matches!(&**ty, Type::Tuple(tuple) if tuple.elems.is_empty()) => {
+        }
+        _ => {
+            return Err(Error::new_spanned(
+                &method.sig.output,
+                "#[thread] 必须返回 ()",
+            ))
+        }
+    }
+
+    let name = &method.sig.ident;
+    Ok(quote! {{
+        let __sc_process_this = ::std::rc::Rc::clone(&__sc_this);
+        __sc_module.thread(
+            ::std::stringify!(#name),
+            &[],
+            {
+                let __sc_callback_this = ::std::rc::Rc::clone(&__sc_process_this);
+                move || __sc_callback_this.#name()
             },
         );
     }})
